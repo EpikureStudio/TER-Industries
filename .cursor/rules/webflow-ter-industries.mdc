@@ -1,0 +1,39 @@
+---
+description: Pin Webflow MCP + site identity for this TER Industries repo only
+alwaysApply: true
+---
+
+# Webflow — TER Industries (this repo only)
+
+## MCP server (required)
+
+- **Use only:** `webflow-ter-industries`
+- **Never use:** `plugin-webflow-webflow` or any other repo’s Webflow MCP connection
+- If `webflow-ter-industries` is missing, unauthenticated, or shows **0 tools**, ask the user to fix/authenticate it — **do not fall back** to another Webflow MCP
+
+## Site identity
+
+| Field | Value |
+| --- | --- |
+| Display name | TER Industries |
+| Short name / subdomain | `ter-industries-staging` |
+| Site ID (`data-wf-site`) | `6a1d2f0afcfb44582bc6e999` |
+| Staging URL | https://ter-industries-staging.webflow.io |
+| Live URL(s) | https://www.ter-industries.com · https://ter-industries.com (→ www) |
+| Custom code host | Cloudflare Pages — https://ter-industries.pages.dev (`style.css`, `script.js`, `contact.css`, `contact.js`, `news.js`) |
+
+## Safety
+
+- Do **not** publish, edit CMS, or change Designer content until site list verification via `webflow-ter-industries` has passed in this chat.
+
+## Troubleshooting (0 tools)
+
+If `webflow-ter-industries` is green but shows 0 tools:
+
+1. Disable the Webflow plugin MCP (`plugin-webflow-webflow`) in this workspace
+2. Logout/clear auth on `webflow-ter-industries`
+3. Authenticate again
+4. In OAuth, select the correct workspace and CHECK this site (greyed-out = not owner/admin → will stay at 0 tools)
+5. Confirm UI shows ~37 tools, not 0
+
+Healthy log signal: `auth=valid` (not `auth=unknown`)
