@@ -66,7 +66,16 @@
   max-height: 100%;
 }
 
-/* Placeholder */
+/* Placeholder — hide until the player box matches the video aspect ratio */
+.vimeo-lightbox__placeholder {
+  opacity: 0;
+}
+
+.vimeo-lightbox[data-vimeo-activated="true"][data-vimeo-sized="true"][data-vimeo-loaded="false"]
+  .vimeo-lightbox__placeholder {
+  opacity: 1;
+}
+
 .vimeo-lightbox[data-vimeo-loaded="true"] .vimeo-lightbox__placeholder {
   opacity: 0;
 }

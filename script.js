@@ -264,6 +264,9 @@ function initVimeoLightboxAdvanced() {
   async function closeLightbox() {
     lightboxOpenID += 1;
     lightbox.setAttribute("data-vimeo-activated", "false");
+    lightbox.setAttribute("data-vimeo-sized", "false");
+    lightbox.setAttribute("data-vimeo-loaded", "false");
+    lightbox.setAttribute("data-vimeo-native-controls", "false");
     requestVideoPause();
     try { await exitLightboxFullscreen(); }
     catch (error) { console.warn("Vimeo fullscreen could not be closed:", error); }
@@ -367,6 +370,34 @@ function initVimeoLightboxAdvanced() {
     }
   });
 
+  function buildVimeoSrc(id, { nativeControls = false } = {}) {
+    return `https://player.vimeo.com/video/${id}?api=1&background=${nativeControls ? 0 : 1}&controls=${nativeControls ? 1 : 0}&autoplay=0&loop=0&muted=${globalMuted ? 1 : 0}&playsinline=1`;
+  }
+
+  function replaceLightboxIframe() {
+    const oldIframe = iframe;
+    const newIframe = document.createElement("iframe");
+    newIframe.className = oldIframe.className;
+    newIframe.setAttribute("allow", oldIframe.getAttribute("allow") || "autoplay; encrypted-media; fullscreen");
+    newIframe.setAttribute("frameborder", "0");
+    prepareFullscreenIframe(newIframe);
+    oldIframe.parentNode.replaceChild(newIframe, oldIframe);
+    iframe = newIframe;
+    player = null;
+  }
+
+  // Size the box from the poster immediately so it does not jump when Vimeo metadata arrives.
+  function applyPosterAspect(imgEl) {
+    if (!imgEl || lightbox.getAttribute("data-vimeo-update-size") !== "true") return;
+    const w = Number(imgEl.getAttribute("width")) || imgEl.naturalWidth || 0;
+    const h = Number(imgEl.getAttribute("height")) || imgEl.naturalHeight || 0;
+    if (!w || !h) return;
+    const ar = h / w;
+    const bef = lightbox.querySelector(".vimeo-lightbox__before");
+    if (bef) bef.style.paddingTop = ar * 100 + "%";
+    clampWrapSize(ar);
+  }
+
   // Open or switch video
   async function openLightbox(id, placeholderBtn, { autoplay = true } = {}) {
     const openTicket = ++lightboxOpenID;
@@ -374,17 +405,20 @@ function initVimeoLightboxAdvanced() {
     desiredPlaying = false;
     playbackPending = false;
     lightbox.setAttribute("data-vimeo-playing", "false");
+    // Custom chrome only — native Vimeo controls are a play-failure fallback.
     lightbox.setAttribute("data-vimeo-native-controls", "false");
-    // Enter loading state immediately
+    // Enter loading state immediately (bg + spinner; poster stays hidden until sized).
     lightbox.setAttribute("data-vimeo-activated", "loading");
     lightbox.setAttribute("data-vimeo-loaded", "false");
+    lightbox.setAttribute("data-vimeo-sized", "false");
 
     // Update placeholder image attributes
     if (placeholderBtn) {
-      ["src", "srcset", "sizes", "alt", "width"].forEach((attr) => {
+      ["src", "srcset", "sizes", "alt", "width", "height"].forEach((attr) => {
         const val = placeholderBtn.getAttribute(attr);
         if (val != null) placeholder.setAttribute(attr, val);
       });
+      applyPosterAspect(placeholderBtn);
     }
 
     // — FULL RESET if new video ID —
@@ -395,34 +429,27 @@ function initVimeoLightboxAdvanced() {
 
       if (openTicket !== lightboxOpenID) return;
 
-      // Replace old iframe with a fresh one
-      const oldIframe = iframe;
-      const newIframe = document.createElement("iframe");
-      newIframe.className = oldIframe.className;
-      newIframe.setAttribute("allow", oldIframe.getAttribute("allow"));
-      newIframe.setAttribute("frameborder", "0");
-      prepareFullscreenIframe(newIframe);
-      oldIframe.parentNode.replaceChild(newIframe, oldIframe);
-
-      // Reset state
-      iframe = newIframe;
-      player = null;
+      replaceLightboxIframe();
       currentVideoID = null;
       lightbox.setAttribute("data-vimeo-playing", "false");
     }
 
-    // Build a brand-new player if needed
+    // Build a brand-new player if needed (custom UI only — avoids double chrome on mobile).
     if (!player) {
-      const nativeControls = isTouch || mobileQuery.matches;
-      iframe.src = `https://player.vimeo.com/video/${id}?api=1&background=${nativeControls ? 0 : 1}&controls=${nativeControls ? 1 : 0}&autoplay=0&loop=0&muted=${globalMuted ? 1 : 0}&playsinline=1`;
+      iframe.src = buildVimeoSrc(id, { nativeControls: false });
       player = new Vimeo.Player(iframe);
       setupPlayerEvents();
       currentVideoID = id;
-      // Metadata must never block the user's Play/Pause buttons.
-      runSizing().catch((error) => console.warn("Vimeo sizing failed:", error));
     }
 
+    // Wait for real video aspect before revealing the player, so the poster is not the wrong size.
+    try {
+      await runSizing();
+    } catch (error) {
+      console.warn("Vimeo sizing failed:", error);
+    }
     if (openTicket !== lightboxOpenID) return;
+    lightbox.setAttribute("data-vimeo-sized", "true");
 
     // Now sizing is ready — show lightbox
     lightbox.setAttribute("data-vimeo-activated", "true");
@@ -431,7 +458,8 @@ function initVimeoLightboxAdvanced() {
       requestVideoPause();
       return;
     }
-    if (!isTouch || playedOnce.has(currentVideoID)) requestVideoPlay();
+    // Same path on mobile and desktop: one custom player, playsinline autoplay.
+    requestVideoPlay();
   }
 
   // Keep user actions synchronous: never wait for volume or a timer before Play.
@@ -448,8 +476,20 @@ function initVimeoLightboxAdvanced() {
     if (target !== player || (!isTouch && !mobileQuery.matches) ||
         lightbox.getAttribute("data-vimeo-activated") === "false") return;
     if (error?.name === "PasswordError" || error?.name === "PrivacyError") return;
-    // The mobile iframe already includes Vimeo controls, so no reload is needed.
+    if (lightbox.getAttribute("data-vimeo-native-controls") === "true") return;
+
+    const id = currentVideoID;
+    if (!id) return;
+
+    // Hide custom chrome and hand control to a single Vimeo player with native UI.
     lightbox.setAttribute("data-vimeo-native-controls", "true");
+    replaceLightboxIframe();
+    iframe.src = buildVimeoSrc(id, { nativeControls: true });
+    player = new Vimeo.Player(iframe);
+    setupPlayerEvents();
+    currentVideoID = id;
+    runSizing().catch((sizingError) =>
+      console.warn("Vimeo sizing failed:", sizingError));
   }
 
   function requestVideoPlay() {
@@ -619,8 +659,11 @@ function initVimeoLightboxAdvanced() {
 
   // Wire up open buttons
   openButtons.forEach((btn) => {
-    btn.addEventListener("click", () => {
+    btn.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
       const vid = btn.getAttribute("data-vimeo-lightbox-id");
+      if (!vid) return;
       const img = btn.querySelector("[data-vimeo-lightbox-placeholder], img");
       openLightbox(vid, img).catch((error) =>
         console.warn("Vimeo lightbox could not be opened:", error));
