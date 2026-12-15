@@ -238,11 +238,6 @@ function initVimeoLightboxAdvanced() {
     return `${m}:${sec}`;
   }
 
-  function isMobileFullpage() {
-    return tabletQuery.matches ||
-      lightbox.getAttribute("data-vimeo-fullscreen-layout") === "true";
-  }
-
   function clearWrapClamp() {
     wrapEl.style.maxWidth = "";
     wrapEl.style.width = "";
@@ -253,22 +248,25 @@ function initVimeoLightboxAdvanced() {
     }
   }
 
-  // Clamp wrap height
+  // Clamp wrap height — keep the video aspect (contain), never crop/cover.
   function clampWrapSize(ar) {
-    if (isMobileFullpage()) {
-      clearWrapClamp();
-      return;
-    }
-    const w = calcEl.offsetWidth;
-    const h = calcEl.offsetHeight;
+    const w = calcEl.offsetWidth || window.innerWidth;
+    const h = calcEl.offsetHeight || window.innerHeight;
+    if (!w || !h || !ar) return;
     wrapEl.style.maxWidth = Math.min(w, h / ar) + "px";
+    wrapEl.style.width = "";
+    wrapEl.style.height = "";
+    if (iframe) {
+      iframe.style.width = "";
+      iframe.style.height = "";
+    }
   }
 
-  // Adjust sizing in "cover" mode
+  // Adjust sizing in "cover" mode (desktop attribute only — not used for mobile open)
   function adjustCoverSizing() {
     if (!videoAspectRatio) return;
-    const cH = playerContainer.offsetHeight || lightbox.offsetHeight;
-    const cW = playerContainer.offsetWidth || lightbox.offsetWidth;
+    const cH = playerContainer.offsetHeight;
+    const cW = playerContainer.offsetWidth;
     if (!cH || !cW) return;
     const r = cH / cW;
     const wEl = lightbox.querySelector(".vimeo-lightbox__iframe");
@@ -282,19 +280,6 @@ function initVimeoLightboxAdvanced() {
     }
   }
 
-  function applyMobileFullpageLayout(active) {
-    lightbox.setAttribute("data-vimeo-mobile-fullpage", active ? "true" : "false");
-    if (!active) {
-      clearWrapClamp();
-      return;
-    }
-    // Same visual as fullscreen-layout, without depending on the Fullscreen API.
-    fullscreenWanted = true;
-    if (!fullscreenMode) fullscreenMode = "viewport";
-    syncFullscreenState();
-    clearWrapClamp();
-  }
-
   // Hide and stop playback immediately, independently of fullscreen exit.
   async function closeLightbox() {
     lightboxOpenID += 1;
@@ -302,7 +287,7 @@ function initVimeoLightboxAdvanced() {
     lightbox.setAttribute("data-vimeo-sized", "false");
     lightbox.setAttribute("data-vimeo-loaded", "false");
     lightbox.setAttribute("data-vimeo-native-controls", "false");
-    applyMobileFullpageLayout(false);
+    lightbox.removeAttribute("data-vimeo-mobile-fullpage");
     clearWrapClamp();
     requestVideoPause();
     try { await exitLightboxFullscreen(); }
@@ -388,12 +373,11 @@ function initVimeoLightboxAdvanced() {
     const ar = h / w;
     const bef = lightbox.querySelector(".vimeo-lightbox__before");
 
-    // Tablet/mobile full-page: fill the viewport (cover), no floating letterboxed card.
-    if (isMobileFullpage()) {
+    // Fullscreen / viewport shell: keep the real aspect ratio (contain), do not cover-crop.
+    if (lightbox.getAttribute("data-vimeo-fullscreen-layout") === "true") {
       videoAspectRatio = ar;
-      if (bef) bef.style.paddingTop = "0%";
-      clearWrapClamp();
-      adjustCoverSizing();
+      if (bef) bef.style.paddingTop = ar * 100 + "%";
+      clampWrapSize(ar);
       return;
     }
 
@@ -435,12 +419,6 @@ function initVimeoLightboxAdvanced() {
   // Size the box from the poster immediately so it does not jump when Vimeo metadata arrives.
   function applyPosterAspect(imgEl) {
     if (!imgEl || lightbox.getAttribute("data-vimeo-update-size") !== "true") return;
-    if (isMobileFullpage()) {
-      const bef = lightbox.querySelector(".vimeo-lightbox__before");
-      if (bef) bef.style.paddingTop = "0%";
-      clearWrapClamp();
-      return;
-    }
     const w = Number(imgEl.getAttribute("width")) || imgEl.naturalWidth || 0;
     const h = Number(imgEl.getAttribute("height")) || imgEl.naturalHeight || 0;
     if (!w || !h) return;
@@ -463,9 +441,6 @@ function initVimeoLightboxAdvanced() {
     lightbox.setAttribute("data-vimeo-activated", "loading");
     lightbox.setAttribute("data-vimeo-loaded", "false");
     lightbox.setAttribute("data-vimeo-sized", "false");
-
-    // Tablet/mobile: full-page shell first so sizing never builds a floating card.
-    if (tabletQuery.matches) applyMobileFullpageLayout(true);
 
     // Update placeholder image attributes
     if (placeholderBtn) {
@@ -661,12 +636,12 @@ function initVimeoLightboxAdvanced() {
   });
 
 
-  // Remove any leftover thumbnail fullscreen control (mobile/tablet open is full-page).
+  // Remove leftover thumbnail fullscreen control — tap opens fullscreen directly.
   openButtons.forEach((trigger) => {
     trigger.querySelector('[data-vimeo-preview-control="fullscreen"]')?.remove();
   });
 
-  // Wire up open buttons — on tablet/mobile, open straight into full-page layout.
+  // Wire up open buttons. On tablet/mobile: open + request real fullscreen in the same tap.
   openButtons.forEach((btn) => {
     btn.addEventListener("click", (event) => {
       event.preventDefault();
@@ -674,16 +649,38 @@ function initVimeoLightboxAdvanced() {
       const vid = btn.getAttribute("data-vimeo-lightbox-id");
       if (!vid) return;
       const img = btn.querySelector("[data-vimeo-lightbox-placeholder], img");
-      const opening = openLightbox(vid, img).then(() => {
-        if (!tabletQuery.matches || lightbox.getAttribute("data-vimeo-activated") === "false") {
-          return;
-        }
-        // Re-measure after the full-page shell is painted.
-        return runSizing();
-      });
 
-      opening.catch((error) =>
-        console.warn("Vimeo lightbox could not be opened:", error));
+      const wantFullscreen = tabletQuery.matches;
+      let fsTicket = 0;
+      if (wantFullscreen && !fullscreenPending) {
+        fsTicket = ++fullscreenOperationID;
+        fullscreenPending = true;
+        // Must stay inside this click handler for browser fullscreen permission.
+        enterLightboxFullscreen(fsTicket, { allowSDK: false }).finally(() => {
+          if (fsTicket === fullscreenOperationID) fullscreenPending = false;
+          syncFullscreenState();
+        });
+      }
+
+      openLightbox(vid, img)
+        .then(async () => {
+          if (!wantFullscreen ||
+              lightbox.getAttribute("data-vimeo-activated") === "false") return;
+
+          // iOS often blocks element fullscreen — escalate to Vimeo's native fullscreen.
+          if (player && fullscreenWanted && fullscreenMode !== "native") {
+            try {
+              await player.requestFullscreen();
+              fullscreenMode = "sdk";
+              syncFullscreenState();
+            } catch (_) {
+              // Viewport fullscreen-layout already applied as fallback.
+            }
+          }
+          await runSizing();
+        })
+        .catch((error) =>
+          console.warn("Vimeo lightbox could not be opened:", error));
     });
   });
 }
