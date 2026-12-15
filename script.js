@@ -25,6 +25,7 @@ function initVimeoLightboxAdvanced() {
   // State
   let player = null;
   let currentVideoID = null;
+  let lightboxOpenID = 0;
   let videoAspectRatio = null;
   let globalMuted = lightbox.getAttribute("data-vimeo-muted") === "true";
   const isTouch = "ontouchstart" in window || navigator.maxTouchPoints > 0;
@@ -114,7 +115,7 @@ function initVimeoLightboxAdvanced() {
     }
   }
 
-  async function enterLightboxFullscreen(ticket) {
+  async function enterLightboxFullscreen(ticket, { allowSDK = true } = {}) {
     const currentPlayer = player;
     const request = document.fullscreenEnabled && lightbox.requestFullscreen
       ? lightbox.requestFullscreen
@@ -123,6 +124,10 @@ function initVimeoLightboxAdvanced() {
     fullscreenWanted = true;
     fullscreenMode = useNative ? "native" : "viewport";
     syncFullscreenState();
+
+    // A thumbnail can enter fullscreen before the Vimeo player is ready.
+    // Native element fullscreen preserves the click; other browsers use the viewport.
+    if (!useNative && (!allowSDK || !currentPlayer)) return;
 
     try {
       // Include the close button and toolbar in native fullscreen.
@@ -142,7 +147,7 @@ function initVimeoLightboxAdvanced() {
 
       await waitForFullscreen(operation);
       if (ticket !== fullscreenOperationID || !fullscreenWanted) return;
-      if (lightbox.getAttribute("data-vimeo-activated") !== "true") {
+      if (lightbox.getAttribute("data-vimeo-activated") === "false") {
         await exitLightboxFullscreen();
       } else if (!useNative) {
         fullscreenMode = "sdk";
@@ -180,14 +185,14 @@ function initVimeoLightboxAdvanced() {
     fsBtn.addEventListener("click", async (event) => {
       event.preventDefault();
       event.stopPropagation();
-      if (!player || fullscreenPending ||
-          lightbox.getAttribute("data-vimeo-activated") !== "true") return;
+      if (fullscreenPending) return;
 
       if (isLightboxFullscreen()) {
         exitLightboxFullscreen().catch((error) =>
           console.warn("Vimeo fullscreen could not be changed:", error));
         return;
       }
+      if (!player || lightbox.getAttribute("data-vimeo-activated") !== "true") return;
       const ticket = ++fullscreenOperationID;
       fullscreenPending = true;
       try {
@@ -251,6 +256,8 @@ function initVimeoLightboxAdvanced() {
 
   // Close & pause lightbox
   async function closeLightbox() {
+    lightboxOpenID += 1;
+    lightbox.setAttribute("data-vimeo-activated", "false");
     try {
       await exitLightboxFullscreen();
     } catch (error) {
@@ -368,16 +375,27 @@ function initVimeoLightboxAdvanced() {
   });
 
   // Open or switch video
-  async function openLightbox(id, placeholderBtn) {
+  async function openLightbox(id, placeholderBtn, { autoplay = true } = {}) {
+    const openTicket = ++lightboxOpenID;
     // Enter loading state immediately
     lightbox.setAttribute("data-vimeo-activated", "loading");
     lightbox.setAttribute("data-vimeo-loaded", "false");
+
+    // Update placeholder image attributes
+    if (placeholderBtn) {
+      ["src", "srcset", "sizes", "alt", "width"].forEach((attr) => {
+        const val = placeholderBtn.getAttribute(attr);
+        if (val != null) placeholder.setAttribute(attr, val);
+      });
+    }
 
     // — FULL RESET if new video ID —
     if (player && id !== currentVideoID) {
       await exitLightboxFullscreen();
       await player.pause();
       await player.unload();
+
+      if (openTicket !== lightboxOpenID) return;
 
       // Replace old iframe with a fresh one
       const oldIframe = iframe;
@@ -395,14 +413,6 @@ function initVimeoLightboxAdvanced() {
       lightbox.setAttribute("data-vimeo-playing", "false");
     }
 
-    // Update placeholder image attributes
-    if (placeholderBtn) {
-      ["src", "srcset", "sizes", "alt", "width"].forEach((attr) => {
-        const val = placeholderBtn.getAttribute(attr);
-        if (val != null) placeholder.setAttribute(attr, val);
-      });
-    }
-
     // Build a brand-new player if needed
     if (!player) {
       iframe.src = `https://player.vimeo.com/video/${id}?api=1&background=1&autoplay=0&loop=0&muted=0`;
@@ -412,8 +422,16 @@ function initVimeoLightboxAdvanced() {
       await runSizing();
     }
 
+    if (openTicket !== lightboxOpenID) return;
+
     // Now sizing is ready — show lightbox
     lightbox.setAttribute("data-vimeo-activated", "true");
+
+    if (!autoplay) {
+      lightbox.setAttribute("data-vimeo-playing", "false");
+      player.pause().catch((error) => console.warn("Vimeo pause failed:", error));
+      return;
+    }
 
     // Autoplay logic
     if (!isTouch) {
@@ -433,6 +451,7 @@ function initVimeoLightboxAdvanced() {
   lightbox
     .querySelector('[data-vimeo-control="play"]')
     .addEventListener("click", () => {
+      if (!player || lightbox.getAttribute("data-vimeo-activated") !== "true") return;
       if (isTouch) {
         if (!playedOnce.has(currentVideoID)) {
           player.setVolume(0).then(() => {
@@ -463,12 +482,14 @@ function initVimeoLightboxAdvanced() {
   lightbox
     .querySelector('[data-vimeo-control="pause"]')
     .addEventListener("click", () => {
+      if (!player || lightbox.getAttribute("data-vimeo-activated") !== "true") return;
       player.pause();
     });
 
   lightbox
     .querySelector('[data-vimeo-control="mute"]')
     .addEventListener("click", () => {
+      if (!player || lightbox.getAttribute("data-vimeo-activated") !== "true") return;
       globalMuted = !globalMuted;
       player
         .setVolume(globalMuted ? 0 : 1)
@@ -480,11 +501,54 @@ function initVimeoLightboxAdvanced() {
         );
     });
 
+  // The home-about thumbnail exposes fullscreen before opening or playing the video.
+  function addPreviewFullscreenButton(trigger) {
+    if (!trigger.closest(".grid--home-about")) return;
+    if (trigger.querySelector('[data-vimeo-preview-control="fullscreen"]')) return;
+
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "vimeo-lightbox__preview-fullscreen";
+    button.setAttribute("data-vimeo-preview-control", "fullscreen");
+    button.setAttribute("aria-label", "Open video in fullscreen");
+    button.setAttribute("aria-haspopup", "dialog");
+    button.setAttribute("title", "Open video in fullscreen");
+    button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6"/></svg>';
+
+    button.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (fullscreenPending) return;
+      const vid = trigger.getAttribute("data-vimeo-lightbox-id");
+      if (!vid) return;
+      const img = trigger.querySelector("[data-vimeo-lightbox-placeholder], img");
+
+      // Prepare the poster immediately, without starting playback.
+      const opening = openLightbox(vid, img, { autoplay: false });
+      const ticket = ++fullscreenOperationID;
+      fullscreenPending = true;
+      // Request within this same click, before metadata or network requests finish.
+      enterLightboxFullscreen(ticket, { allowSDK: false }).finally(() => {
+        if (ticket === fullscreenOperationID) fullscreenPending = false;
+        syncFullscreenState();
+      });
+      opening.catch((error) => {
+        console.warn("Vimeo lightbox could not be opened:", error);
+      });
+    });
+    button.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") event.stopPropagation();
+    });
+    trigger.appendChild(button);
+  }
+
+
   // Wire up open buttons
   openButtons.forEach((btn) => {
+    addPreviewFullscreenButton(btn);
     btn.addEventListener("click", () => {
       const vid = btn.getAttribute("data-vimeo-lightbox-id");
-      const img = btn.querySelector("[data-vimeo-lightbox-placeholder]");
+      const img = btn.querySelector("[data-vimeo-lightbox-placeholder], img");
       openLightbox(vid, img);
     });
   });

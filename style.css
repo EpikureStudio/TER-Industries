@@ -703,3 +703,79 @@ html.is--vimeo-viewport-fullscreen body {
   min-height: 44px;
   pointer-events: auto !important;
 }
+
+/* ----------------------- fullscreen visible on the home-about poster ----------------------- */
+
+.grid--home-about [data-vimeo-lightbox-control="open"] {
+  position: relative;
+  isolation: isolate;
+}
+
+.grid--home-about [data-vimeo-lightbox-control="open"]
+  [data-vimeo-preview-control="fullscreen"] {
+  all: unset;
+  position: absolute !important;
+  top: auto !important;
+  left: auto !important;
+  right: 12px !important;
+  bottom: 12px !important;
+  z-index: 50 !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 48px !important;
+  height: 48px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0;
+  border-radius: 0;
+  background: #000 !important;
+  color: #fff !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  pointer-events: auto !important;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.grid--home-about [data-vimeo-preview-control="fullscreen"] svg {
+  display: block !important;
+  width: 24px !important;
+  height: 24px !important;
+  pointer-events: none;
+}
+
+.grid--home-about [data-vimeo-preview-control="fullscreen"]:focus-visible {
+  outline: 2px solid #ebb636 !important;
+  outline-offset: 3px !important;
+}
+
+/* Show the poster and exit control while metadata is loading, before playback. */
+.vimeo-lightbox[data-vimeo-activated="loading"] .vimeo-lightbox__player {
+  opacity: 1;
+  visibility: visible;
+  transform: scale(1) rotate(0.001deg) translateX(0);
+}
+
+.vimeo-lightbox[data-vimeo-activated="loading"] .vimeo-lightbox__close,
+.vimeo-lightbox[data-vimeo-fullscreen-layout="true"] .vimeo-lightbox__close {
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+.vimeo-lightbox[data-vimeo-activated="true"][data-vimeo-playing="false"]
+  .vimeo-lightbox__interface {
+  opacity: 1 !important;
+  visibility: visible !important;
+}
+
+.vimeo-lightbox[data-vimeo-fullscreen-layout="true"] .vimeo-lightbox__placeholder {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: contain;
+  pointer-events: none;
+}
