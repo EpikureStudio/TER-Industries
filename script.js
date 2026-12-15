@@ -30,107 +30,131 @@ function initVimeoLightboxAdvanced() {
   const isTouch = "ontouchstart" in window || navigator.maxTouchPoints > 0;
   const playedOnce = new Set(); // track first play on touch
 
-  // Keep fullscreen controls bound once, even when changing videos.
+  // Fullscreen stays bound once when the lightbox switches between videos.
   const fsBtn = lightbox.querySelector('[data-vimeo-control="fullscreen"]');
-  let vimeoFullscreen = false;
-  let viewportFullscreen = false;
+  let fullscreenMode = null; // "native", "sdk" or "viewport"
+  let fullscreenWanted = false;
   let fullscreenPending = false;
+  let fullscreenOperationID = 0;
 
-  function isContainerFullscreen() {
-    const element =
-      document.fullscreenElement || document.webkitFullscreenElement;
-    return !!element &&
-      (element === playerContainer || playerContainer.contains(element));
+  function fullscreenElement() {
+    return document.fullscreenElement || document.webkitFullscreenElement;
   }
 
   function isLightboxFullscreen() {
-    return viewportFullscreen || vimeoFullscreen || isContainerFullscreen();
+    return fullscreenMode !== null || fullscreenElement() === lightbox;
   }
 
   function syncFullscreenState() {
     const active = isLightboxFullscreen();
+    const layout = fullscreenMode === "native" ||
+      fullscreenMode === "viewport" || fullscreenElement() === lightbox;
     lightbox.setAttribute("data-vimeo-fullscreen", String(active));
     // Native iPhone video fullscreen must not resize its containing iframe.
-    lightbox.setAttribute(
-      "data-vimeo-fullscreen-layout",
-      String(viewportFullscreen || isContainerFullscreen()),
-    );
-    lightbox.setAttribute(
-      "data-vimeo-fullscreen-fallback",
-      String(viewportFullscreen),
+    lightbox.setAttribute("data-vimeo-fullscreen-layout", String(layout));
+    lightbox.setAttribute("data-vimeo-fullscreen-fallback",
+      String(fullscreenMode === "viewport"));
+    document.documentElement.classList.toggle(
+      "is--vimeo-viewport-fullscreen", layout,
     );
     if (fsBtn) {
       fsBtn.setAttribute("aria-pressed", String(active));
       fsBtn.setAttribute("aria-label", active ? "Exit fullscreen" : "Enter fullscreen");
+      fsBtn.setAttribute("title", active ? "Exit fullscreen" : "Enter fullscreen");
     }
   }
 
   function prepareFullscreenIframe(frame) {
+    if (!frame) return;
     frame.setAttribute("allowfullscreen", "");
     const permissions = (frame.getAttribute("allow") || "")
-      .split(";")
-      .map((value) => value.trim())
-      .filter(Boolean);
+      .split(";").map((value) => value.trim()).filter(Boolean);
     if (!permissions.some((value) => /^fullscreen(?:\s|$)/.test(value))) {
       permissions.push("fullscreen");
+      frame.setAttribute("allow", permissions.join("; "));
     }
-    frame.setAttribute("allow", permissions.join("; "));
   }
 
-  function setViewportFullscreen(active) {
-    viewportFullscreen = active;
-    document.documentElement.classList.toggle(
-      "is--vimeo-viewport-fullscreen",
-      active,
-    );
-    syncFullscreenState();
+  function waitForFullscreen(operation) {
+    let timer;
+    return Promise.race([
+      Promise.resolve(operation),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("Fullscreen timeout")), 1800);
+      }),
+    ]).finally(() => clearTimeout(timer));
   }
 
   async function exitLightboxFullscreen() {
-    if (viewportFullscreen) setViewportFullscreen(false);
-    if (isContainerFullscreen()) {
-      const exit = document.exitFullscreen || document.webkitExitFullscreen;
-      if (exit) await exit.call(document);
-    } else if (vimeoFullscreen && player) {
-      await player.exitFullscreen();
-    }
-    vimeoFullscreen = false;
+    fullscreenOperationID += 1;
+    fullscreenPending = false;
+    fullscreenWanted = false;
+    const previousMode = fullscreenMode;
+    fullscreenMode = null;
     syncFullscreenState();
+
+    try {
+      if (fullscreenElement() === lightbox) {
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exit) await exit.call(document);
+      } else if (previousMode === "sdk" && player) {
+        await player.exitFullscreen();
+      }
+    } catch (error) {
+      if (fullscreenElement() === lightbox || previousMode === "sdk") {
+        fullscreenWanted = true;
+        fullscreenMode = fullscreenElement() === lightbox ? "native" : "sdk";
+      }
+      throw error;
+    } finally {
+      syncFullscreenState();
+    }
     if (player && lightbox.getAttribute("data-vimeo-activated") === "true") {
       runSizing().catch((error) => console.warn("Vimeo sizing failed:", error));
     }
   }
 
-  function enterLightboxFullscreen() {
-    const request =
-      playerContainer.requestFullscreen || playerContainer.webkitRequestFullscreen;
-    const useContainer = typeof request === "function" &&
-      !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  async function enterLightboxFullscreen(ticket) {
+    const currentPlayer = player;
+    const request = document.fullscreenEnabled && lightbox.requestFullscreen
+      ? lightbox.requestFullscreen
+      : document.webkitFullscreenEnabled ? lightbox.webkitRequestFullscreen : null;
+    const useNative = typeof request === "function";
+    fullscreenWanted = true;
+    fullscreenMode = useNative ? "native" : "viewport";
+    syncFullscreenState();
 
     try {
-      // Call immediately inside the click: awaiting first can lose user activation.
-      // Vimeo handles native video fullscreen on iPhones without the element API.
-      const operation = useContainer
-        ? request.call(playerContainer)
-        : player.requestFullscreen();
+      // Include the close button and toolbar in native fullscreen.
+      // Call immediately inside the click to preserve user activation.
+      const operation = useNative
+        ? request.call(lightbox)
+        : currentPlayer.requestFullscreen();
 
-      return Promise.resolve(operation)
-        .then(() => {
-          if (!useContainer) vimeoFullscreen = true;
-          syncFullscreenState();
-          if (lightbox.getAttribute("data-vimeo-activated") === "false") {
-            return exitLightboxFullscreen();
-          }
-        })
-        .catch(() => {
-          // Last resort: fill the browser viewport; browser bars can remain.
-          if (lightbox.getAttribute("data-vimeo-activated") === "true") {
-            setViewportFullscreen(true);
-          }
-        });
-    } catch (error) {
-      setViewportFullscreen(true);
-      return Promise.resolve();
+      // A request may finish after the user closes the lightbox.
+      Promise.resolve(operation).then(() => {
+        if (fullscreenWanted) return;
+        if (fullscreenElement() === lightbox) {
+          const exit = document.exitFullscreen || document.webkitExitFullscreen;
+          if (exit) return exit.call(document);
+        } else if (!useNative) return currentPlayer.exitFullscreen();
+      }).catch(() => {});
+
+      await waitForFullscreen(operation);
+      if (ticket !== fullscreenOperationID || !fullscreenWanted) return;
+      if (lightbox.getAttribute("data-vimeo-activated") !== "true") {
+        await exitLightboxFullscreen();
+      } else if (!useNative) {
+        fullscreenMode = "sdk";
+      }
+    } catch (_) {
+      if (ticket === fullscreenOperationID && fullscreenWanted &&
+          lightbox.getAttribute("data-vimeo-activated") === "true") {
+        // Fill the browser viewport if native fullscreen is unavailable.
+        fullscreenMode = fullscreenElement() === lightbox ? "native" : "viewport";
+      }
+    } finally {
+      syncFullscreenState();
     }
   }
 
@@ -159,15 +183,17 @@ function initVimeoLightboxAdvanced() {
       if (!player || fullscreenPending ||
           lightbox.getAttribute("data-vimeo-activated") !== "true") return;
 
+      if (isLightboxFullscreen()) {
+        exitLightboxFullscreen().catch((error) =>
+          console.warn("Vimeo fullscreen could not be changed:", error));
+        return;
+      }
+      const ticket = ++fullscreenOperationID;
       fullscreenPending = true;
       try {
-        await (isLightboxFullscreen()
-          ? exitLightboxFullscreen()
-          : enterLightboxFullscreen());
-      } catch (error) {
-        console.warn("Vimeo fullscreen could not be changed:", error);
+        await enterLightboxFullscreen(ticket);
       } finally {
-        fullscreenPending = false;
+        if (ticket === fullscreenOperationID) fullscreenPending = false;
         syncFullscreenState();
       }
     });
@@ -175,7 +201,17 @@ function initVimeoLightboxAdvanced() {
 
   ["fullscreenchange", "webkitfullscreenchange"].forEach((eventName) => {
     document.addEventListener(eventName, () => {
-      vimeoFullscreen = false;
+      if (fullscreenElement() === lightbox) {
+        if (fullscreenWanted) {
+          fullscreenMode = "native";
+        } else {
+          const exit = document.exitFullscreen || document.webkitExitFullscreen;
+          if (exit) Promise.resolve(exit.call(document)).catch(() => {});
+        }
+      } else if (fullscreenMode === "native" && !fullscreenPending) {
+        fullscreenWanted = false;
+        fullscreenMode = null;
+      }
       syncFullscreenState();
     });
   });
@@ -296,7 +332,12 @@ function initVimeoLightboxAdvanced() {
     const eventPlayer = player;
     player.on("fullscreenchange", ({ fullscreen }) => {
       if (player !== eventPlayer) return;
-      vimeoFullscreen = fullscreen;
+      if (fullscreen && fullscreenWanted && fullscreenMode !== "native") {
+        fullscreenMode = "sdk";
+      } else if (!fullscreen && fullscreenMode === "sdk") {
+        fullscreenWanted = false;
+        fullscreenMode = null;
+      }
       syncFullscreenState();
     });
   }
