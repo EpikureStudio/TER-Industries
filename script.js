@@ -238,8 +238,27 @@ function initVimeoLightboxAdvanced() {
     return `${m}:${sec}`;
   }
 
+  function isMobileFullpage() {
+    return tabletQuery.matches ||
+      lightbox.getAttribute("data-vimeo-fullscreen-layout") === "true";
+  }
+
+  function clearWrapClamp() {
+    wrapEl.style.maxWidth = "";
+    wrapEl.style.width = "";
+    wrapEl.style.height = "";
+    if (iframe) {
+      iframe.style.width = "";
+      iframe.style.height = "";
+    }
+  }
+
   // Clamp wrap height
   function clampWrapSize(ar) {
+    if (isMobileFullpage()) {
+      clearWrapClamp();
+      return;
+    }
     const w = calcEl.offsetWidth;
     const h = calcEl.offsetHeight;
     wrapEl.style.maxWidth = Math.min(w, h / ar) + "px";
@@ -248,10 +267,12 @@ function initVimeoLightboxAdvanced() {
   // Adjust sizing in "cover" mode
   function adjustCoverSizing() {
     if (!videoAspectRatio) return;
-    const cH = playerContainer.offsetHeight;
-    const cW = playerContainer.offsetWidth;
+    const cH = playerContainer.offsetHeight || lightbox.offsetHeight;
+    const cW = playerContainer.offsetWidth || lightbox.offsetWidth;
+    if (!cH || !cW) return;
     const r = cH / cW;
     const wEl = lightbox.querySelector(".vimeo-lightbox__iframe");
+    if (!wEl) return;
     if (r > videoAspectRatio) {
       wEl.style.width = (r / videoAspectRatio) * 100 + "%";
       wEl.style.height = "100%";
@@ -261,6 +282,19 @@ function initVimeoLightboxAdvanced() {
     }
   }
 
+  function applyMobileFullpageLayout(active) {
+    lightbox.setAttribute("data-vimeo-mobile-fullpage", active ? "true" : "false");
+    if (!active) {
+      clearWrapClamp();
+      return;
+    }
+    // Same visual as fullscreen-layout, without depending on the Fullscreen API.
+    fullscreenWanted = true;
+    if (!fullscreenMode) fullscreenMode = "viewport";
+    syncFullscreenState();
+    clearWrapClamp();
+  }
+
   // Hide and stop playback immediately, independently of fullscreen exit.
   async function closeLightbox() {
     lightboxOpenID += 1;
@@ -268,6 +302,8 @@ function initVimeoLightboxAdvanced() {
     lightbox.setAttribute("data-vimeo-sized", "false");
     lightbox.setAttribute("data-vimeo-loaded", "false");
     lightbox.setAttribute("data-vimeo-native-controls", "false");
+    applyMobileFullpageLayout(false);
+    clearWrapClamp();
     requestVideoPause();
     try { await exitLightboxFullscreen(); }
     catch (error) { console.warn("Vimeo fullscreen could not be closed:", error); }
@@ -352,6 +388,15 @@ function initVimeoLightboxAdvanced() {
     const ar = h / w;
     const bef = lightbox.querySelector(".vimeo-lightbox__before");
 
+    // Tablet/mobile full-page: fill the viewport (cover), no floating letterboxed card.
+    if (isMobileFullpage()) {
+      videoAspectRatio = ar;
+      if (bef) bef.style.paddingTop = "0%";
+      clearWrapClamp();
+      adjustCoverSizing();
+      return;
+    }
+
     if (mode === "true") {
       if (bef) bef.style.paddingTop = ar * 100 + "%";
       clampWrapSize(ar);
@@ -390,6 +435,12 @@ function initVimeoLightboxAdvanced() {
   // Size the box from the poster immediately so it does not jump when Vimeo metadata arrives.
   function applyPosterAspect(imgEl) {
     if (!imgEl || lightbox.getAttribute("data-vimeo-update-size") !== "true") return;
+    if (isMobileFullpage()) {
+      const bef = lightbox.querySelector(".vimeo-lightbox__before");
+      if (bef) bef.style.paddingTop = "0%";
+      clearWrapClamp();
+      return;
+    }
     const w = Number(imgEl.getAttribute("width")) || imgEl.naturalWidth || 0;
     const h = Number(imgEl.getAttribute("height")) || imgEl.naturalHeight || 0;
     if (!w || !h) return;
@@ -412,6 +463,9 @@ function initVimeoLightboxAdvanced() {
     lightbox.setAttribute("data-vimeo-activated", "loading");
     lightbox.setAttribute("data-vimeo-loaded", "false");
     lightbox.setAttribute("data-vimeo-sized", "false");
+
+    // Tablet/mobile: full-page shell first so sizing never builds a floating card.
+    if (tabletQuery.matches) applyMobileFullpageLayout(true);
 
     // Update placeholder image attributes
     if (placeholderBtn) {
@@ -620,17 +674,13 @@ function initVimeoLightboxAdvanced() {
       const vid = btn.getAttribute("data-vimeo-lightbox-id");
       if (!vid) return;
       const img = btn.querySelector("[data-vimeo-lightbox-placeholder], img");
-      const opening = openLightbox(vid, img);
-
-      if (tabletQuery.matches && !fullscreenPending) {
-        const ticket = ++fullscreenOperationID;
-        fullscreenPending = true;
-        // Same user gesture as the open click (required for fullscreen APIs).
-        enterLightboxFullscreen(ticket, { allowSDK: false }).finally(() => {
-          if (ticket === fullscreenOperationID) fullscreenPending = false;
-          syncFullscreenState();
-        });
-      }
+      const opening = openLightbox(vid, img).then(() => {
+        if (!tabletQuery.matches || lightbox.getAttribute("data-vimeo-activated") === "false") {
+          return;
+        }
+        // Re-measure after the full-page shell is painted.
+        return runSizing();
+      });
 
       opening.catch((error) =>
         console.warn("Vimeo lightbox could not be opened:", error));

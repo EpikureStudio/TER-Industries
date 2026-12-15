@@ -672,8 +672,9 @@ html.is--vimeo-viewport-fullscreen body {
   overflow: hidden !important;
 }
 
-/* Native element fullscreen and browser-viewport fallback share this layout. */
-.vimeo-lightbox[data-vimeo-fullscreen-layout="true"] {
+/* Native fullscreen + mobile/tablet full-page shell (no floating letterboxed card). */
+.vimeo-lightbox[data-vimeo-fullscreen-layout="true"],
+.vimeo-lightbox[data-vimeo-mobile-fullpage="true"] {
   position: fixed !important;
   inset: 0 !important;
   z-index: 2147483000 !important;
@@ -691,14 +692,20 @@ html.is--vimeo-viewport-fullscreen body {
   transform: none !important;
   transition: none !important;
   background: #000 !important;
+  border-radius: 0 !important;
 }
 
 .vimeo-lightbox[data-vimeo-fullscreen-layout="true"] .vimeo-lightbox__calc,
 .vimeo-lightbox[data-vimeo-fullscreen-layout="true"] .vimeo-lightbox__calc-wrap,
-.vimeo-lightbox[data-vimeo-fullscreen-layout="true"] [data-vimeo-lightbox-player] {
+.vimeo-lightbox[data-vimeo-fullscreen-layout="true"] [data-vimeo-lightbox-player],
+.vimeo-lightbox[data-vimeo-mobile-fullpage="true"] .vimeo-lightbox__calc,
+.vimeo-lightbox[data-vimeo-mobile-fullpage="true"] .vimeo-lightbox__calc-wrap,
+.vimeo-lightbox[data-vimeo-mobile-fullpage="true"] [data-vimeo-lightbox-player] {
   position: absolute !important;
   inset: 0 !important;
-  display: block !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
   box-sizing: border-box !important;
   width: 100% !important;
   height: 100% !important;
@@ -712,23 +719,35 @@ html.is--vimeo-viewport-fullscreen body {
   transition: none !important;
   opacity: 1 !important;
   visibility: visible !important;
+  border-radius: 0 !important;
+  overflow: hidden !important;
+  background: #000 !important;
 }
 
-.vimeo-lightbox[data-vimeo-fullscreen-layout="true"] .vimeo-lightbox__before {
+.vimeo-lightbox[data-vimeo-fullscreen-layout="true"] .vimeo-lightbox__before,
+.vimeo-lightbox[data-vimeo-mobile-fullpage="true"] .vimeo-lightbox__before {
   display: none !important;
 }
 
-.vimeo-lightbox[data-vimeo-fullscreen-layout="true"] .vimeo-lightbox__iframe {
+.vimeo-lightbox[data-vimeo-fullscreen-layout="true"] .vimeo-lightbox__iframe,
+.vimeo-lightbox[data-vimeo-mobile-fullpage="true"] .vimeo-lightbox__iframe {
   position: absolute !important;
-  inset: 0 !important;
-  width: 100% !important;
-  height: 100% !important;
+  top: 50% !important;
+  left: 50% !important;
+  right: auto !important;
+  bottom: auto !important;
+  /* width/height left without !important so JS cover-sizing can expand the iframe */
+  width: 100%;
+  height: 100%;
   max-width: none !important;
   max-height: none !important;
-  transform: none !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  transform: translate(-50%, -50%) !important;
 }
 
-.vimeo-lightbox[data-vimeo-fullscreen-layout="true"] .vimeo-lightbox__interface {
+.vimeo-lightbox[data-vimeo-fullscreen-layout="true"] .vimeo-lightbox__interface,
+.vimeo-lightbox[data-vimeo-mobile-fullpage="true"] .vimeo-lightbox__interface {
   position: absolute !important;
   inset: 0 !important;
   z-index: 4 !important;
@@ -745,7 +764,8 @@ html.is--vimeo-viewport-fullscreen body {
   pointer-events: none !important;
 }
 
-.vimeo-lightbox[data-vimeo-fullscreen-layout="true"] .vimeo-lightbox__interface-bottom {
+.vimeo-lightbox[data-vimeo-fullscreen-layout="true"] .vimeo-lightbox__interface-bottom,
+.vimeo-lightbox[data-vimeo-mobile-fullpage="true"] .vimeo-lightbox__interface-bottom {
   position: relative !important;
   inset: auto !important;
   width: 100%;
@@ -754,11 +774,13 @@ html.is--vimeo-viewport-fullscreen body {
   pointer-events: auto !important;
 }
 
-.vimeo-lightbox[data-vimeo-fullscreen-layout="true"] .vimeo-lightbox__loading {
+.vimeo-lightbox[data-vimeo-fullscreen-layout="true"] .vimeo-lightbox__loading,
+.vimeo-lightbox[data-vimeo-mobile-fullpage="true"] .vimeo-lightbox__loading {
   pointer-events: none !important;
 }
 
-.vimeo-lightbox[data-vimeo-fullscreen-layout="true"] .vimeo-lightbox__close {
+.vimeo-lightbox[data-vimeo-fullscreen-layout="true"] .vimeo-lightbox__close,
+.vimeo-lightbox[data-vimeo-mobile-fullpage="true"] .vimeo-lightbox__close {
   position: absolute !important;
   z-index: 6 !important;
   top: max(12px, env(safe-area-inset-top)) !important;
@@ -766,6 +788,25 @@ html.is--vimeo-viewport-fullscreen body {
   min-width: 44px;
   min-height: 44px;
   pointer-events: auto !important;
+}
+
+.vimeo-lightbox[data-vimeo-fullscreen-layout="true"] .vimeo-lightbox__bg,
+.vimeo-lightbox[data-vimeo-mobile-fullpage="true"] .vimeo-lightbox__bg {
+  position: absolute !important;
+  inset: 0 !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  background: #000 !important;
+}
+
+.vimeo-lightbox[data-vimeo-fullscreen-layout="true"] .vimeo-lightbox__placeholder,
+.vimeo-lightbox[data-vimeo-mobile-fullpage="true"] .vimeo-lightbox__placeholder {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover !important;
+  border-radius: 0 !important;
 }
 
 /* Thumbnail fullscreen control removed — mobile/tablet opens full-page directly. */
