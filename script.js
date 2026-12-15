@@ -32,6 +32,7 @@ function initVimeoLightboxAdvanced() {
   const isTouch = "ontouchstart" in window || navigator.maxTouchPoints > 0;
   const playedOnce = new Set(); // track first play on touch
   const mobileQuery = window.matchMedia("(max-width: 767px)");
+  const tabletQuery = window.matchMedia("(max-width: 991px)");
   let playbackOperationID = 0;
   let playbackPending = false;
   let desiredPlaying = false;
@@ -606,58 +607,12 @@ function initVimeoLightboxAdvanced() {
   });
 
 
-  // The home-about thumbnail exposes fullscreen before opening or playing the video.
-  function addPreviewFullscreenButton(trigger) {
-    if (!mobileQuery.matches || !trigger.closest(".grid--home-about")) return;
-    if (trigger.querySelector('[data-vimeo-preview-control="fullscreen"]')) return;
+  // Remove any leftover thumbnail fullscreen control (mobile/tablet open is full-page).
+  openButtons.forEach((trigger) => {
+    trigger.querySelector('[data-vimeo-preview-control="fullscreen"]')?.remove();
+  });
 
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "vimeo-lightbox__preview-fullscreen";
-    button.setAttribute("data-vimeo-preview-control", "fullscreen");
-    button.setAttribute("aria-label", "Open video in fullscreen");
-    button.setAttribute("aria-haspopup", "dialog");
-    button.setAttribute("title", "Open video in fullscreen");
-    button.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" focusable="false"><path d="M9 3H3v6m12-6h6v6M3 15v6h6m6 0h6v-6"/></svg>';
-
-    button.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      if (!mobileQuery.matches || fullscreenPending) return;
-      const vid = trigger.getAttribute("data-vimeo-lightbox-id");
-      if (!vid) return;
-      const img = trigger.querySelector("[data-vimeo-lightbox-placeholder], img");
-
-      // Prepare the poster immediately, without starting playback.
-      const opening = openLightbox(vid, img, { autoplay: false });
-      const ticket = ++fullscreenOperationID;
-      fullscreenPending = true;
-      // Request within this same click, before metadata or network requests finish.
-      enterLightboxFullscreen(ticket, { allowSDK: false }).finally(() => {
-        if (ticket === fullscreenOperationID) fullscreenPending = false;
-        syncFullscreenState();
-      });
-      opening.catch((error) => {
-        console.warn("Vimeo lightbox could not be opened:", error);
-      });
-    });
-    button.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" || event.key === " ") event.stopPropagation();
-    });
-    trigger.appendChild(button);
-  }
-
-
-  function updatePreviewFullscreenButtons() {
-    openButtons.forEach((trigger) => {
-      if (mobileQuery.matches) addPreviewFullscreenButton(trigger);
-      else trigger.querySelector('[data-vimeo-preview-control="fullscreen"]')?.remove();
-    });
-  }
-  updatePreviewFullscreenButtons();
-  mobileQuery.addEventListener("change", updatePreviewFullscreenButtons);
-
-  // Wire up open buttons
+  // Wire up open buttons — on tablet/mobile, open straight into full-page layout.
   openButtons.forEach((btn) => {
     btn.addEventListener("click", (event) => {
       event.preventDefault();
@@ -665,7 +620,19 @@ function initVimeoLightboxAdvanced() {
       const vid = btn.getAttribute("data-vimeo-lightbox-id");
       if (!vid) return;
       const img = btn.querySelector("[data-vimeo-lightbox-placeholder], img");
-      openLightbox(vid, img).catch((error) =>
+      const opening = openLightbox(vid, img);
+
+      if (tabletQuery.matches && !fullscreenPending) {
+        const ticket = ++fullscreenOperationID;
+        fullscreenPending = true;
+        // Same user gesture as the open click (required for fullscreen APIs).
+        enterLightboxFullscreen(ticket, { allowSDK: false }).finally(() => {
+          if (ticket === fullscreenOperationID) fullscreenPending = false;
+          syncFullscreenState();
+        });
+      }
+
+      opening.catch((error) =>
         console.warn("Vimeo lightbox could not be opened:", error));
     });
   });

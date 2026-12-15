@@ -768,64 +768,15 @@ html.is--vimeo-viewport-fullscreen body {
   pointer-events: auto !important;
 }
 
-/* ----------------------- fullscreen on the mobile home-about poster ----------------------- */
-
-/* No added poster control on tablet or desktop. */
+/* Thumbnail fullscreen control removed — mobile/tablet opens full-page directly. */
 .grid--home-about [data-vimeo-preview-control="fullscreen"] {
   display: none !important;
 }
 
-@media screen and (max-width: 767px) {
-  .grid--home-about [data-vimeo-lightbox-control="open"] {
-    position: relative;
-    isolation: isolate;
-  }
-
-  .grid--home-about [data-vimeo-lightbox-control="open"]
-    [data-vimeo-preview-control="fullscreen"] {
-    all: unset;
-    position: absolute !important;
-    top: auto !important;
-    left: 6px !important;
-    right: auto !important;
-    bottom: 6px !important;
-    z-index: 50 !important;
-    display: flex !important;
-    align-items: center;
-    justify-content: center;
-    box-sizing: border-box;
-    width: 48px !important;
-    height: 48px !important;
-    margin: 0 !important;
-    padding: 0 !important;
-    border: 0 !important;
-    border-radius: 0;
-    background: transparent !important;
-    box-shadow: none !important;
-    color: #fff !important;
-    opacity: 1 !important;
-    visibility: visible !important;
-    pointer-events: auto !important;
-    cursor: pointer;
-    touch-action: manipulation;
-    -webkit-tap-highlight-color: transparent;
-  }
-
-  .grid--home-about [data-vimeo-preview-control="fullscreen"] svg {
-    display: block !important;
-    width: 24px !important;
-    height: 24px !important;
-    pointer-events: none;
-  }
-
-  .grid--home-about [data-vimeo-preview-control="fullscreen"]:focus-visible {
-    outline: 2px solid #ebb636 !important;
-    outline-offset: 3px !important;
-  }
-
+/* Already full-page on tablet/mobile: hide redundant fullscreen control in the bar. */
+@media screen and (max-width: 991px) {
   .vimeo-lightbox [data-vimeo-control="fullscreen"] {
-    order: -1;
-    background: transparent !important;
+    display: none !important;
   }
 }
 
