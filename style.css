@@ -579,6 +579,70 @@ body.is--navbar-menu-open {
   flex: 0 0 auto;
 }
 
+/* Match mute to fullscreen: fixed hit area + capped SVG (Webflow uses 1.5em). */
+.vimeo-lightbox [data-vimeo-control="mute"] {
+  display: flex !important;
+  position: static !important;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 44px;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  max-width: 44px;
+  max-height: 44px;
+  margin: 0;
+  padding: 0;
+  color: #fff;
+  background: transparent !important;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.vimeo-lightbox [data-vimeo-control="mute"] svg,
+.vimeo-lightbox .vimeo-lightbox__mute .vimeo-lightbox__volume-up-svg,
+.vimeo-lightbox .vimeo-lightbox__mute .vimeo-lightbox__volume-mute-svg {
+  position: absolute !important;
+  inset: auto !important;
+  top: 50% !important;
+  left: 50% !important;
+  width: 24px !important;
+  height: 24px !important;
+  max-width: 24px !important;
+  max-height: 24px !important;
+  margin: 0 !important;
+  transform: translate(-50%, -50%);
+  flex: 0 0 24px;
+  pointer-events: none;
+}
+
+@media screen and (max-width: 991px) {
+  .vimeo-lightbox [data-vimeo-control="mute"],
+  .vimeo-lightbox [data-vimeo-control="fullscreen"] {
+    flex: 0 0 40px;
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    max-width: 40px;
+    max-height: 40px;
+  }
+
+  .vimeo-lightbox [data-vimeo-control="mute"] svg,
+  .vimeo-lightbox .vimeo-lightbox__mute .vimeo-lightbox__volume-up-svg,
+  .vimeo-lightbox .vimeo-lightbox__mute .vimeo-lightbox__volume-mute-svg,
+  .vimeo-lightbox [data-vimeo-control="fullscreen"] svg {
+    width: 20px !important;
+    height: 20px !important;
+    max-width: 20px !important;
+    max-height: 20px !important;
+    flex: 0 0 20px;
+  }
+}
+
 @media screen and (max-width: 767px) {
   .vimeo-lightbox[data-vimeo-activated="true"] .vimeo-lightbox__interface {
     position: absolute !important;
@@ -600,15 +664,6 @@ body.is--navbar-menu-open {
     width: 100%;
     margin: 0 !important;
     pointer-events: auto !important;
-  }
-
-  .vimeo-lightbox [data-vimeo-control="mute"] {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 44px;
-    min-height: 44px;
-    touch-action: manipulation;
   }
 }
 
