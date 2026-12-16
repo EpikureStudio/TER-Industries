@@ -636,120 +636,96 @@ function initVimeoLightboxAdvanced() {
   });
 
 
-  // Visible fullscreen host for the native Vimeo player (mobile/tablet only).
-  // A 1px/opacity-0 iframe is blocked by iOS — the host must be on-screen.
-  let nativeHost = null;
-  let nativeIframe = null;
-  let nativeCloseBtn = null;
-  let nativePlayer = null;
-  let nativeVideoID = null;
-  let nativeOpen = false;
+  // Device OS player (iOS/Android) needs a real HTML5 <video> + MP4/HLS URL.
+  // Vimeo iframes cannot open the system player — only <video> can (webkitEnterFullscreen).
+  // Source resolution order:
+  //   1. data-native-video-src on the open trigger
+  //   2. window.TER_NATIVE_VIDEO_SRC
+  //   3. https://ter-industries.pages.dev/hero.mp4 (self-hosted file on Pages)
+  let deviceVideo = null;
+  let deviceVideoSrc = "";
 
-  function ensureNativeFullscreenHost() {
-    if (nativeHost && nativeIframe && nativeCloseBtn) return;
-
-    nativeHost = document.createElement("div");
-    nativeHost.className = "vimeo-native-fullscreen-host";
-    nativeHost.setAttribute("data-vimeo-native-fullscreen-host", "");
-    nativeHost.hidden = true;
-
-    nativeCloseBtn = document.createElement("button");
-    nativeCloseBtn.type = "button";
-    nativeCloseBtn.className = "vimeo-native-fullscreen-host__close";
-    nativeCloseBtn.setAttribute("aria-label", "Close video");
-    nativeCloseBtn.innerHTML =
-      '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M18.3 5.7a1 1 0 0 0-1.4 0L12 10.6 7.1 5.7A1 1 0 0 0 5.7 7.1L10.6 12l-4.9 4.9a1 1 0 1 0 1.4 1.4L12 13.4l4.9 4.9a1 1 0 0 0 1.4-1.4L13.4 12l4.9-4.9a1 1 0 0 0 0-1.4Z"/></svg>';
-    nativeCloseBtn.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      closeNativeFullscreenPlayer();
-    });
-
-    nativeIframe = document.createElement("iframe");
-    nativeIframe.className = "vimeo-native-fullscreen-host__iframe";
-    nativeIframe.setAttribute(
-      "allow",
-      "autoplay; fullscreen; encrypted-media; picture-in-picture",
+  function resolveDeviceVideoSrc(trigger) {
+    return (
+      trigger?.getAttribute("data-native-video-src") ||
+      (typeof window !== "undefined" && window.TER_NATIVE_VIDEO_SRC) ||
+      "https://ter-industries.pages.dev/hero.mp4"
     );
-    nativeIframe.setAttribute("allowfullscreen", "");
-    nativeIframe.setAttribute("frameborder", "0");
-    nativeIframe.setAttribute("title", "Video player");
+  }
 
-    nativeHost.appendChild(nativeCloseBtn);
-    nativeHost.appendChild(nativeIframe);
-    document.body.appendChild(nativeHost);
+  function ensureDeviceVideo() {
+    if (deviceVideo) return deviceVideo;
+    deviceVideo = document.createElement("video");
+    deviceVideo.className = "vimeo-device-native-video";
+    deviceVideo.setAttribute("playsinline", "false");
+    deviceVideo.removeAttribute("playsinline"); // iPhone: omit playsinline → OS player
+    deviceVideo.setAttribute("webkit-playsinline", "false");
+    deviceVideo.controls = true;
+    deviceVideo.preload = "metadata";
+    deviceVideo.setAttribute("aria-hidden", "true");
+    // Keep in DOM (required on iOS) but visually hidden until/unless needed as fallback.
+    document.body.appendChild(deviceVideo);
 
-    document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && nativeOpen) closeNativeFullscreenPlayer();
+    deviceVideo.addEventListener("ended", () => {
+      try {
+        if (typeof deviceVideo.webkitExitFullscreen === "function") {
+          deviceVideo.webkitExitFullscreen();
+        }
+      } catch (_) { /* ignore */ }
     });
+    return deviceVideo;
   }
 
-  function closeNativeFullscreenPlayer() {
-    nativeOpen = false;
-    if (nativeHost) {
-      nativeHost.hidden = true;
-      nativeHost.classList.remove("is-open");
+  // Mobile/tablet: hand off to the device OS video player (not Vimeo UI).
+  function openDeviceNativePlayer(src) {
+    if (!src) {
+      return Promise.reject(
+        new Error(
+          "Missing native video file. Add data-native-video-src or upload hero.mp4 to Pages.",
+        ),
+      );
     }
-    document.documentElement.classList.remove("is--vimeo-native-fullscreen");
-    if (nativePlayer) {
-      Promise.resolve(nativePlayer.pause()).catch(() => {});
-      Promise.resolve(nativePlayer.exitFullscreen?.()).catch(() => {});
-    }
-  }
 
-  function bindNativeFullscreenEvents(target) {
-    let reachedFullscreen = false;
-    target.on("ended", () => closeNativeFullscreenPlayer());
-    target.on("fullscreenchange", ({ fullscreen }) => {
-      if (fullscreen) {
-        reachedFullscreen = true;
-        return;
+    const video = ensureDeviceVideo();
+
+    // Setting src + play() inside the tap preserves the user gesture for iOS.
+    if (deviceVideoSrc !== src) {
+      deviceVideoSrc = src;
+      video.src = src;
+      video.load();
+    } else {
+      try { video.currentTime = 0; } catch (_) { /* ignore */ }
+    }
+
+    const playAttempt = video.play();
+
+    // iPhone: OS fullscreen player via webkitEnterFullscreen when available.
+    try {
+      if (typeof video.webkitEnterFullscreen === "function") {
+        video.webkitEnterFullscreen();
+      } else if (typeof video.requestFullscreen === "function") {
+        // Android / iPadOS / desktop tablets
+        Promise.resolve(video.requestFullscreen()).catch(() => {});
+      } else if (typeof video.webkitRequestFullscreen === "function") {
+        Promise.resolve(video.webkitRequestFullscreen()).catch(() => {});
       }
-      // Only dismiss after a real fullscreen session ends (not a failed request).
-      if (reachedFullscreen && nativeOpen) closeNativeFullscreenPlayer();
-      reachedFullscreen = false;
+    } catch (error) {
+      console.warn("Device fullscreen could not start:", error);
+    }
+
+    return Promise.resolve(playAttempt).catch((error) => {
+      console.warn("Device native video could not play:", error);
+      throw error;
     });
   }
 
-  // Mobile/tablet: show a real fullscreen Vimeo embed (native controls), then
-  // request OS/Vimeo fullscreen so the system player can take over when allowed.
-  function openNativeFullscreenPlayer(id) {
-    ensureNativeFullscreenHost();
-
-    nativeOpen = true;
-    nativeHost.hidden = false;
-    nativeHost.classList.add("is-open");
-    document.documentElement.classList.add("is--vimeo-native-fullscreen");
-
-    // Set src synchronously inside the tap (preserves the user gesture).
-    // playsinline=0 helps iOS hand off to the OS player; controls=1 = native Vimeo UI.
-    const src =
-      `https://player.vimeo.com/video/${encodeURIComponent(id)}` +
-      `?autoplay=1&muted=0&playsinline=0&controls=1&background=0&loop=0` +
-      `&title=0&byline=0&portrait=0&dnt=1`;
-
-    nativeIframe.src = src;
-    nativeVideoID = id;
-
-    if (typeof Vimeo === "undefined" || !Vimeo.Player) {
-      // Embed still autoplays via the URL even without the Player API.
-      return Promise.resolve();
-    }
-
-    nativePlayer = new Vimeo.Player(nativeIframe);
-    bindNativeFullscreenEvents(nativePlayer);
-
-    return nativePlayer
-      .ready()
-      .then(() =>
-        Promise.all([
-          Promise.resolve(nativePlayer.play()).catch(() => {}),
-          Promise.resolve(nativePlayer.requestFullscreen()).catch(() => {}),
-        ]),
-      )
-      .catch((error) => {
-        console.warn("Native Vimeo fullscreen could not start:", error);
-      });
+  // Prefetch metadata so the first tap starts faster (does not consume the gesture).
+  if (tabletQuery.matches && openButtons.length) {
+    const previewSrc = resolveDeviceVideoSrc(openButtons[0]);
+    const video = ensureDeviceVideo();
+    video.src = previewSrc;
+    deviceVideoSrc = previewSrc;
+    video.load();
   }
 
   // Remove leftover thumbnail fullscreen control.
@@ -757,19 +733,21 @@ function initVimeoLightboxAdvanced() {
     trigger.querySelector('[data-vimeo-preview-control="fullscreen"]')?.remove();
   });
 
-  // Desktop: custom lightbox. Mobile/tablet: native Vimeo fullscreen player.
+  // Desktop: custom lightbox. Mobile/tablet: device OS player via HTML5 <video>.
   openButtons.forEach((btn) => {
     btn.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      const vid = btn.getAttribute("data-vimeo-lightbox-id");
-      if (!vid) return;
 
       if (tabletQuery.matches) {
-        openNativeFullscreenPlayer(vid);
+        const src = resolveDeviceVideoSrc(btn);
+        openDeviceNativePlayer(src).catch((error) =>
+          console.warn("Device native player could not start:", error));
         return;
       }
 
+      const vid = btn.getAttribute("data-vimeo-lightbox-id");
+      if (!vid) return;
       const img = btn.querySelector("[data-vimeo-lightbox-placeholder], img");
       openLightbox(vid, img).catch((error) =>
         console.warn("Vimeo lightbox could not be opened:", error));
