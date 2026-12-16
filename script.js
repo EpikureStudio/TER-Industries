@@ -636,12 +636,11 @@ function initVimeoLightboxAdvanced() {
   });
 
 
-  // Device OS player (iOS/Android) needs a real HTML5 <video> + MP4/HLS URL.
-  // Vimeo iframes cannot open the system player — only <video> can (webkitEnterFullscreen).
-  // Source resolution order:
+  // Device OS player only when an MP4/HLS URL is explicitly provided.
+  // Without that file, mobile must use the Vimeo lightbox or the tap does nothing.
+  // Optional sources:
   //   1. data-native-video-src on the open trigger
   //   2. window.TER_NATIVE_VIDEO_SRC
-  //   3. https://ter-industries.pages.dev/hero.mp4 (self-hosted file on Pages)
   let deviceVideo = null;
   let deviceVideoSrc = "";
 
@@ -649,7 +648,7 @@ function initVimeoLightboxAdvanced() {
     return (
       trigger?.getAttribute("data-native-video-src") ||
       (typeof window !== "undefined" && window.TER_NATIVE_VIDEO_SRC) ||
-      "https://ter-industries.pages.dev/hero.mp4"
+      ""
     );
   }
 
@@ -657,15 +656,11 @@ function initVimeoLightboxAdvanced() {
     if (deviceVideo) return deviceVideo;
     deviceVideo = document.createElement("video");
     deviceVideo.className = "vimeo-device-native-video";
-    deviceVideo.setAttribute("playsinline", "false");
     deviceVideo.removeAttribute("playsinline"); // iPhone: omit playsinline → OS player
-    deviceVideo.setAttribute("webkit-playsinline", "false");
     deviceVideo.controls = true;
     deviceVideo.preload = "metadata";
     deviceVideo.setAttribute("aria-hidden", "true");
-    // Keep in DOM (required on iOS) but visually hidden until/unless needed as fallback.
     document.body.appendChild(deviceVideo);
-
     deviceVideo.addEventListener("ended", () => {
       try {
         if (typeof deviceVideo.webkitExitFullscreen === "function") {
@@ -676,19 +671,8 @@ function initVimeoLightboxAdvanced() {
     return deviceVideo;
   }
 
-  // Mobile/tablet: hand off to the device OS video player (not Vimeo UI).
   function openDeviceNativePlayer(src) {
-    if (!src) {
-      return Promise.reject(
-        new Error(
-          "Missing native video file. Add data-native-video-src or upload hero.mp4 to Pages.",
-        ),
-      );
-    }
-
     const video = ensureDeviceVideo();
-
-    // Setting src + play() inside the tap preserves the user gesture for iOS.
     if (deviceVideoSrc !== src) {
       deviceVideoSrc = src;
       video.src = src;
@@ -698,13 +682,10 @@ function initVimeoLightboxAdvanced() {
     }
 
     const playAttempt = video.play();
-
-    // iPhone: OS fullscreen player via webkitEnterFullscreen when available.
     try {
       if (typeof video.webkitEnterFullscreen === "function") {
         video.webkitEnterFullscreen();
       } else if (typeof video.requestFullscreen === "function") {
-        // Android / iPadOS / desktop tablets
         Promise.resolve(video.requestFullscreen()).catch(() => {});
       } else if (typeof video.webkitRequestFullscreen === "function") {
         Promise.resolve(video.webkitRequestFullscreen()).catch(() => {});
@@ -712,20 +693,7 @@ function initVimeoLightboxAdvanced() {
     } catch (error) {
       console.warn("Device fullscreen could not start:", error);
     }
-
-    return Promise.resolve(playAttempt).catch((error) => {
-      console.warn("Device native video could not play:", error);
-      throw error;
-    });
-  }
-
-  // Prefetch metadata so the first tap starts faster (does not consume the gesture).
-  if (tabletQuery.matches && openButtons.length) {
-    const previewSrc = resolveDeviceVideoSrc(openButtons[0]);
-    const video = ensureDeviceVideo();
-    video.src = previewSrc;
-    deviceVideoSrc = previewSrc;
-    video.load();
+    return Promise.resolve(playAttempt);
   }
 
   // Remove leftover thumbnail fullscreen control.
@@ -733,22 +701,29 @@ function initVimeoLightboxAdvanced() {
     trigger.querySelector('[data-vimeo-preview-control="fullscreen"]')?.remove();
   });
 
-  // Desktop: custom lightbox. Mobile/tablet: device OS player via HTML5 <video>.
+  // Always open something on tap. Prefer device OS player when an MP4 URL exists;
+  // otherwise use the Vimeo lightbox (required until hero.mp4 / data-native-video-src is set).
   openButtons.forEach((btn) => {
     btn.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
 
-      if (tabletQuery.matches) {
-        const src = resolveDeviceVideoSrc(btn);
-        openDeviceNativePlayer(src).catch((error) =>
-          console.warn("Device native player could not start:", error));
+      const vid = btn.getAttribute("data-vimeo-lightbox-id");
+      const img = btn.querySelector("[data-vimeo-lightbox-placeholder], img");
+      const nativeSrc = resolveDeviceVideoSrc(btn);
+
+      if (tabletQuery.matches && nativeSrc) {
+        openDeviceNativePlayer(nativeSrc).catch((error) => {
+          console.warn("Device native player failed, falling back to lightbox:", error);
+          if (vid) {
+            openLightbox(vid, img).catch((lightboxError) =>
+              console.warn("Vimeo lightbox could not be opened:", lightboxError));
+          }
+        });
         return;
       }
 
-      const vid = btn.getAttribute("data-vimeo-lightbox-id");
       if (!vid) return;
-      const img = btn.querySelector("[data-vimeo-lightbox-placeholder], img");
       openLightbox(vid, img).catch((error) =>
         console.warn("Vimeo lightbox could not be opened:", error));
     });
