@@ -636,51 +636,86 @@ function initVimeoLightboxAdvanced() {
   });
 
 
-  // Remove leftover thumbnail fullscreen control — tap opens fullscreen directly.
+  // Dedicated off-DOM host for the OS-native fullscreen player (mobile/tablet only).
+  let nativeHost = null;
+  let nativeIframe = null;
+  let nativePlayer = null;
+  let nativeVideoID = null;
+
+  function ensureNativeFullscreenHost() {
+    if (nativeHost && nativeIframe) return;
+    nativeHost = document.createElement("div");
+    nativeHost.className = "vimeo-native-fullscreen-host";
+    nativeHost.setAttribute("data-vimeo-native-fullscreen-host", "");
+    nativeHost.setAttribute("aria-hidden", "true");
+    nativeIframe = document.createElement("iframe");
+    nativeIframe.className = "vimeo-native-fullscreen-host__iframe";
+    nativeIframe.setAttribute(
+      "allow",
+      "autoplay; fullscreen; encrypted-media; picture-in-picture",
+    );
+    nativeIframe.setAttribute("allowfullscreen", "");
+    nativeIframe.setAttribute("frameborder", "0");
+    nativeHost.appendChild(nativeIframe);
+    document.body.appendChild(nativeHost);
+  }
+
+  function bindNativeFullscreenEvents(target) {
+    target.on("ended", () => {
+      Promise.resolve(target.pause()).catch(() => {});
+    });
+    target.on("fullscreenchange", ({ fullscreen }) => {
+      // Leaving the OS player should stop playback so a later tap starts clean.
+      if (!fullscreen) Promise.resolve(target.pause()).catch(() => {});
+    });
+  }
+
+  // Mobile/tablet: skip the custom lightbox and hand off to the native Vimeo player.
+  function openNativeFullscreenPlayer(id) {
+    if (typeof Vimeo === "undefined" || !Vimeo.Player) {
+      return Promise.reject(new Error("Vimeo Player API unavailable"));
+    }
+    ensureNativeFullscreenHost();
+
+    // playsinline=0 → iPhone/iPad use the OS video player.
+    // autoplay=1 is set in this same tap so the user gesture is preserved.
+    nativeIframe.src =
+      `https://player.vimeo.com/video/${id}` +
+      `?api=1&autoplay=1&muted=0&playsinline=0&controls=1&background=0&loop=0` +
+      `&title=0&byline=0&portrait=0`;
+
+    nativePlayer = new Vimeo.Player(nativeIframe);
+    nativeVideoID = id;
+    bindNativeFullscreenEvents(nativePlayer);
+
+    // Android / iPadOS / desktop-width tablets: also request Vimeo fullscreen now.
+    const playAttempt = Promise.resolve(nativePlayer.play()).catch(() => {});
+    const fsAttempt = Promise.resolve(nativePlayer.requestFullscreen()).catch(() => {});
+    return Promise.all([playAttempt, fsAttempt]);
+  }
+
+  // Remove leftover thumbnail fullscreen control.
   openButtons.forEach((trigger) => {
     trigger.querySelector('[data-vimeo-preview-control="fullscreen"]')?.remove();
   });
 
-  // Wire up open buttons. On tablet/mobile: open + request real fullscreen in the same tap.
+  // Desktop: custom lightbox. Mobile/tablet: OS-native fullscreen player only.
   openButtons.forEach((btn) => {
     btn.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
       const vid = btn.getAttribute("data-vimeo-lightbox-id");
       if (!vid) return;
-      const img = btn.querySelector("[data-vimeo-lightbox-placeholder], img");
 
-      const wantFullscreen = tabletQuery.matches;
-      let fsTicket = 0;
-      if (wantFullscreen && !fullscreenPending) {
-        fsTicket = ++fullscreenOperationID;
-        fullscreenPending = true;
-        // Must stay inside this click handler for browser fullscreen permission.
-        enterLightboxFullscreen(fsTicket, { allowSDK: false }).finally(() => {
-          if (fsTicket === fullscreenOperationID) fullscreenPending = false;
-          syncFullscreenState();
-        });
+      if (tabletQuery.matches) {
+        openNativeFullscreenPlayer(vid).catch((error) =>
+          console.warn("Native Vimeo fullscreen could not start:", error));
+        return;
       }
 
-      openLightbox(vid, img)
-        .then(async () => {
-          if (!wantFullscreen ||
-              lightbox.getAttribute("data-vimeo-activated") === "false") return;
-
-          // iOS often blocks element fullscreen — escalate to Vimeo's native fullscreen.
-          if (player && fullscreenWanted && fullscreenMode !== "native") {
-            try {
-              await player.requestFullscreen();
-              fullscreenMode = "sdk";
-              syncFullscreenState();
-            } catch (_) {
-              // Viewport fullscreen-layout already applied as fallback.
-            }
-          }
-          await runSizing();
-        })
-        .catch((error) =>
-          console.warn("Vimeo lightbox could not be opened:", error));
+      const img = btn.querySelector("[data-vimeo-lightbox-placeholder], img");
+      openLightbox(vid, img).catch((error) =>
+        console.warn("Vimeo lightbox could not be opened:", error));
     });
   });
 }

@@ -811,9 +811,30 @@ html.is--vimeo-viewport-fullscreen body {
   border-radius: 0 !important;
 }
 
-/* Thumbnail fullscreen control removed — tap opens fullscreen directly. */
+/* Thumbnail fullscreen control removed — mobile/tablet uses the native player. */
 .grid--home-about [data-vimeo-preview-control="fullscreen"] {
   display: none !important;
+}
+
+/* Off-screen host for the OS-native Vimeo fullscreen player (mobile/tablet). */
+.vimeo-native-fullscreen-host {
+  position: fixed !important;
+  left: -9999px !important;
+  top: 0 !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  z-index: -1 !important;
+}
+
+.vimeo-native-fullscreen-host__iframe {
+  width: 100% !important;
+  height: 100% !important;
+  border: 0 !important;
 }
 
 /* Inactive overlays must never intercept Play, Pause or toolbar taps. */
