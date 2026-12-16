@@ -816,25 +816,64 @@ html.is--vimeo-viewport-fullscreen body {
   display: none !important;
 }
 
-/* Off-screen host for the OS-native Vimeo fullscreen player (mobile/tablet). */
+/* Fullscreen host for the native Vimeo player (mobile/tablet). Must be visible. */
+html.is--vimeo-native-fullscreen,
+html.is--vimeo-native-fullscreen body {
+  overflow: hidden !important;
+}
+
 .vimeo-native-fullscreen-host {
   position: fixed !important;
-  left: -9999px !important;
-  top: 0 !important;
-  width: 1px !important;
-  height: 1px !important;
+  inset: 0 !important;
+  z-index: 2147483000 !important;
+  display: none;
+  box-sizing: border-box;
+  width: 100% !important;
+  height: 100% !important;
   margin: 0 !important;
   padding: 0 !important;
-  overflow: hidden !important;
-  opacity: 0 !important;
-  pointer-events: none !important;
-  z-index: -1 !important;
+  background: #000 !important;
+}
+
+.vimeo-native-fullscreen-host.is-open,
+.vimeo-native-fullscreen-host:not([hidden]) {
+  display: block !important;
 }
 
 .vimeo-native-fullscreen-host__iframe {
+  position: absolute !important;
+  inset: 0 !important;
   width: 100% !important;
   height: 100% !important;
   border: 0 !important;
+  background: #000 !important;
+}
+
+.vimeo-native-fullscreen-host__close {
+  position: absolute !important;
+  top: max(12px, env(safe-area-inset-top)) !important;
+  right: max(12px, env(safe-area-inset-right)) !important;
+  z-index: 2 !important;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  color: #fff;
+  background: rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.vimeo-native-fullscreen-host__close svg {
+  display: block;
+  pointer-events: none;
 }
 
 /* Inactive overlays must never intercept Play, Pause or toolbar taps. */
