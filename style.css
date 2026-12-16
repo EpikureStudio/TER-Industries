@@ -526,27 +526,56 @@ body.is--navbar-menu-open {
 
 /* ----------------------- mobile video fullscreen ----------------------- */
 
+.vimeo-lightbox .vimeo-lightbox__interface-bottom {
+  display: flex !important;
+  align-items: center !important;
+  gap: 8px !important;
+  width: 100% !important;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.vimeo-lightbox .vimeo-lightbox__timeline {
+  position: relative !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  z-index: 0;
+}
+
+.vimeo-lightbox .vimeo-lightbox__duration {
+  position: relative !important;
+  flex: 0 0 auto;
+  z-index: 1;
+}
+
+/* Mute SVGs are absolute — parent must be relative or the icon floats on the timeline. */
+.vimeo-lightbox [data-vimeo-control="mute"],
+.vimeo-lightbox .vimeo-lightbox__mute,
 .vimeo-lightbox [data-vimeo-control="fullscreen"] {
   display: flex !important;
-  position: static !important;
+  position: relative !important;
   align-items: center;
   justify-content: center;
-  flex: 0 0 44px;
+  flex: 0 0 44px !important;
   box-sizing: border-box;
-  width: 44px;
-  height: 44px;
-  min-width: 44px;
-  min-height: 44px;
-  margin: 0;
-  padding: 0;
+  width: 44px !important;
+  height: 44px !important;
+  min-width: 44px !important;
+  min-height: 44px !important;
+  max-width: 44px !important;
+  max-height: 44px !important;
+  margin: 0 !important;
+  padding: 0 !important;
   color: #fff;
   background: transparent !important;
   opacity: 1 !important;
   visibility: visible !important;
+  overflow: visible;
   pointer-events: auto !important;
   cursor: pointer;
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
+  z-index: 1;
 }
 
 .vimeo-lightbox [data-vimeo-control="fullscreen"]:focus-visible {
@@ -554,81 +583,37 @@ body.is--navbar-menu-open {
   outline-offset: 3px;
 }
 
-.vimeo-lightbox [data-vimeo-control="fullscreen"] svg {
-  width: 24px;
-  height: 24px;
-  flex: 0 0 24px;
-  pointer-events: none;
-}
-
-.vimeo-lightbox .vimeo-lightbox__interface-bottom {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  box-sizing: border-box;
-}
-
-.vimeo-lightbox .vimeo-lightbox__timeline {
-  flex: 1 1 0%;
-  min-width: 0;
-}
-
-.vimeo-lightbox .vimeo-lightbox__duration,
-.vimeo-lightbox [data-vimeo-control="mute"] {
-  flex: 0 0 auto;
-}
-
-/* Match mute to fullscreen: fixed hit area + capped SVG (Webflow uses 1.5em). */
-.vimeo-lightbox [data-vimeo-control="mute"] {
-  display: flex !important;
-  position: static !important;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 44px;
-  box-sizing: border-box;
-  width: 44px;
-  height: 44px;
-  min-width: 44px;
-  min-height: 44px;
-  max-width: 44px;
-  max-height: 44px;
-  margin: 0;
-  padding: 0;
-  color: #fff;
-  background: transparent !important;
-  cursor: pointer;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-}
-
 .vimeo-lightbox [data-vimeo-control="mute"] svg,
 .vimeo-lightbox .vimeo-lightbox__mute .vimeo-lightbox__volume-up-svg,
-.vimeo-lightbox .vimeo-lightbox__mute .vimeo-lightbox__volume-mute-svg {
+.vimeo-lightbox .vimeo-lightbox__mute .vimeo-lightbox__volume-mute-svg,
+.vimeo-lightbox [data-vimeo-control="fullscreen"] svg {
   position: absolute !important;
   inset: auto !important;
   top: 50% !important;
   left: 50% !important;
-  width: 24px !important;
-  height: 24px !important;
-  max-width: 24px !important;
-  max-height: 24px !important;
+  right: auto !important;
+  bottom: auto !important;
+  width: 22px !important;
+  height: 22px !important;
+  max-width: 22px !important;
+  max-height: 22px !important;
   margin: 0 !important;
-  transform: translate(-50%, -50%);
-  flex: 0 0 24px;
+  transform: translate(-50%, -50%) !important;
+  flex: none !important;
   pointer-events: none;
 }
 
 @media screen and (max-width: 991px) {
   .vimeo-lightbox [data-vimeo-control="mute"],
+  .vimeo-lightbox .vimeo-lightbox__mute,
   .vimeo-lightbox [data-vimeo-control="fullscreen"] {
-    flex: 0 0 40px;
-    width: 40px;
-    height: 40px;
-    min-width: 40px;
-    min-height: 40px;
-    max-width: 40px;
-    max-height: 40px;
+    flex: 0 0 40px !important;
+    width: 40px !important;
+    height: 40px !important;
+    min-width: 40px !important;
+    min-height: 40px !important;
+    max-width: 40px !important;
+    max-height: 40px !important;
   }
 
   .vimeo-lightbox [data-vimeo-control="mute"] svg,
@@ -639,7 +624,6 @@ body.is--navbar-menu-open {
     height: 20px !important;
     max-width: 20px !important;
     max-height: 20px !important;
-    flex: 0 0 20px;
   }
 }
 
